@@ -10,22 +10,39 @@
 \usage{
 lifeTable(object, ...)
 
-\S4method{lifeTable}{mortalityTable}(object, ...)
+\S4method{lifeTable}{mortalityTable}(object, ..., ages = NULL)
 
 \S4method{lifeTable}{array}(object, ...)
 
 \S4method{lifeTable}{list}(object, ...)
 
-\S4method{lifeTable}{`NULL`}(object, ...)
+\S4method{lifeTable}{NULL}(object, ...)
 }
 \arguments{
 \item{object}{The life table object (class inherited from mortalityTable)}
 
 \item{...}{Parameters to be passed to the \code{deathProbabilities} method
 of the life table}
+
+\item{ages}{The ages to include (default: all ages of the table). The ages
+should be consecutive. A \code{lifetable} object always starts at
+age 0, so if the first age is above 0, the younger ages are
+filled with death probability 0. If the last death probability
+is not 1, one more age with death probability 1 is added to
+close the table.}
 }
 \description{
 Return the lifetable object (package lifecontingencies) for the cohort life table
+}
+\details{
+The life table holds the cohort death probabilities returned by
+\code{\link{deathProbabilities}}, so pass the birth year as \code{YOB}.
+Without \code{YOB}, the default birth year of \code{deathProbabilities}
+(1975) is used. For a table with a trend or improvement factors, the result
+then differs from the base table stored in the \code{deathProbs} slot,
+which describes the probabilities of the base year. For a period life table,
+convert the table with \code{\link{getPeriodTable}} first, e.g.
+\code{lifeTable(getPeriodTable(object, Period = 2020))}.
 }
 \section{Methods (by class)}{
 \itemize{

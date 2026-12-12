@@ -15,8 +15,9 @@ whittaker.mortalityTable(
 )
 }
 \arguments{
-\item{table}{Mortality table to be graduated. Must be an instance of a
-\code{mortalityTable}-derived class.}
+\item{table}{Mortality table to be graduated. Must be an instance of
+\code{mortalityTable.period} or a class derived from it
+(or a list/array of such tables).}
 
 \item{lambda}{Smoothing parameter (default 10)}
 
@@ -48,6 +49,14 @@ as smooth as possible with possibly larger deviation from the input data.
 All ages with a death probability of \code{NA} will be
 interpolated in the Whittaker-Henderson method (see e.g. Lowrie)
 }
+\details{
+The graduation is applied directly to the annual death probabilities
+\eqn{q_x} stored in the table (or to their logarithms, if \code{log = TRUE}),
+not to central death rates \eqn{m_x} or forces of mortality. Convert
+central death rates to probabilities before graduating them (e.g.
+\eqn{q_x = 1 - \exp(-m_x)} under a constant force of mortality within each
+year of age). Smoothed values outside \eqn{[0, 1]} are capped.
+}
 \examples{
 # A sample observation table with exposures and raw probabilities
 obsTable = mortalityTable.period(
@@ -75,7 +84,7 @@ plot(obsTable, obsTable.smooth, obsTable.smooth1, obsTable.smooth2,
 # Missing values are interpolated from the Whittaker Henderson
 obsTable.missing = obsTable
 obsTable.missing@deathProbs[c(6,10,11,12)] = NA_real_
-obsTable.interpolated = whittaker.mortalityTable(obsTable,
+obsTable.interpolated = whittaker.mortalityTable(obsTable.missing,
     lambda = 1/10, d = 2, name.postfix = " missing values interpolated")
 plot(obsTable.missing, obsTable.interpolated,
     title = "Missing values are automatically interpolated") + geom_point(size = 3)

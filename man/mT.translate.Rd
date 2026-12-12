@@ -21,24 +21,40 @@ changing the resulting probabilities.}
 \description{
 Translate the base table of a cohort life table to a different observation period,
 using the existing base table and the trend functions. This only has an effect on
-cohort life tables (e.g. objects of class \code{mortalityTable.trendProjection}).
-For all other life tables (period life tables, observed, etc.), this function has no effect.
+cohort life tables with a base table and a projection (objects of class
+\code{mortalityTable.trendProjection} or \code{mortalityTable.improvementFactors}).
+All other life tables (period life tables, age-shifted, observed, mixed, etc.)
+are returned unchanged (except for the name).
 }
 \details{
 This function also does not modify the resulting death probabilities of the life table
 object, it just reparameterizes the internal representation of a life table
-with trend projection factors.
+with trend projection factors:
+\itemize{
+  \item The new base table is the projection of the old base table to the new base
+        year, without loading and modification (both are still applied when the
+        translated table is evaluated, so they are not applied twice). If this
+        projection leaves \eqn{[0, 1]} at some ages (e.g. a death probability of 1
+        projected backwards), it is capped there with a warning, and the translated
+        table can give different probabilities at these ages.
+  \item A damping function of a trend projection is re-expressed relative to the
+        new base year: With one trend, the new damping is
+        \eqn{G'(t) = G(t + \Delta) - G(\Delta)} with \eqn{\Delta} the shift of
+        the base year. With two trends, the cumulative weight of the first trend
+        becomes \eqn{w'(Y) = (w(Y) (Y - B) - w(B') (B' - B)) / (Y - B')} for the old
+        and new base years \eqn{B} and \eqn{B'}.
+}
 
-This functionality is often needed when publisheing life thables. Typically,
+This functionality is often needed when publishing life tables. Typically,
 the table is derived from a certain observation period, so the resulting base
-table describes the middle of the observation period. Projetion into the future
+table describes the middle of the observation period. Projection into the future
 is then done using trend projection factors starting from that base table.
 On the other hand, for the published table it is often desired to tabulate
 not the middle of the observation period, but rather the current year as base
 year for the extrapolation.
 For the resulting period or cohort death probabilities, it is irrelevant, which
 base year is used, as long as the shift to another base year (which includes
-translating the base mortalities of the base year) is done consistenly with the
+translating the base mortalities of the base year) is done consistently with the
 trend functions. The function \code{mT.translate} ensures this.
 }
 \examples{

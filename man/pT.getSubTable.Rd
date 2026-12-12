@@ -7,14 +7,16 @@
 pT.getSubTable(table, subtable = "qx")
 }
 \arguments{
-\item{table}{a \code{pensionTable} object}
+\item{table}{a \code{pensionTable} object (or a list or array of pension tables)}
 
-\item{subtable}{the key describing the desired subtable (see above for the full list)}
+\item{subtable}{the key describing the desired subtable (see above for the
+full list). For several keys, a list of the sub-tables is
+returned.}
 }
 \description{
 This function \code{pT.getSubTable} allows access to the individual components
  of a pension table. In contrast to a "normal" mortalityTable, which describes
- probablilities for only mortality or a single population, a pension table
+ probabilities for only mortality or a single population, a pension table
  describes transition probabilities for other states, too:
  \itemize{
      \item active population (i.e. not disabled, not retired)
@@ -30,14 +32,22 @@ The corresponding transition probabilities are:
      \item{ix}{morbidity $i_x$ of actives (probability occupational disability)}
      \item{qix}{mortality $q^i_x$ of disabled (probability of death)}
      \item{rx}{reactivation $r_x$ of invalids (probability of becoming active again)}
+     \item{apx}{retirement probability $a^p_x$ of actives (transition to old-age pension)}
      \item{qpx}{mortality $q^p_x$ of old-age pensioners}
      \item{qgx}{mortality $q^g_x$ of the whole population (including actives and disabled)}
      \item{hx}{probability $h_x$ of leaving a widow/widower when dying at age $x$}
      \item{yx}{average age $y(x)$ of surviving widow/widower when dying at age $x$}
-     \item{qwx}{mortality $q^w_x$ of widows}
+     \item{qwy}{mortality $q^w_y$ of widows/widowers}
  }
 
  The function \code{pT.getSubTable} extracts a single transition probability
  from the pension table, using the keys given above. The returned object is
  also a \code{mortalityTable} object.
+}
+\examples{
+pensionTables.load("USA_PensionPlan_RP2014")
+# Mortality of active males
+qx = pT.getSubTable(RP2014.male, "qx")
+periodDeathProbabilities(qx, Period = 2020, ages = 60:65)
+
 }

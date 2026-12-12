@@ -24,8 +24,25 @@ dataset needs its proving package loaded, it can do so explicitly.}
 
 \item{prefix}{The prefix for the data sets (default is "MortalityTables").}
 }
+\value{
+The names of the loaded datasets (invisibly), e.g.
+        \code{"Austria_Annuities_AVOe2005R"} for the tables of the AVOe 2005-R.
+        The tables themselves are created in the global environment.
+}
 \description{
 Load a named set of mortality tables provided by the \link{MortalityTables} package
+}
+\details{
+The datasets are R scripts \code{extdata/[prefix]_[dataset].R} of all
+installed packages matching \code{package}. If a package is installed in
+several libraries, only the first copy in \code{\link{.libPaths}()} is used,
+like \code{\link{library}} does. (With \code{devtools::load_all()}, the
+scripts therefore come from the installed copy of the package, so changed
+table definitions need to be installed before they can be tested.)
+
+If a dataset cannot be loaded (e.g. because it needs a package that is not
+installed) or is not found, it is skipped with a warning and the remaining
+datasets are still loaded.
 }
 \examples{
 mortalityTables.list()

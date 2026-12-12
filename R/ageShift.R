@@ -18,7 +18,7 @@ NULL
 #' @exportMethod ageShift
 setGeneric("ageShift", function(object, YOB=1975, ...) standardGeneric("ageShift"));
 
-#' @describeIn ageShift Age shifts apply only to mortalityTagle.ageShift, so
+#' @describeIn ageShift Age shifts apply only to mortalityTable.ageShift, so
 #'             all other tables return NA.
 setMethod("ageShift", "mortalityTable", function(object, YOB, ...) {
     NA
@@ -29,18 +29,12 @@ setMethod("ageShift", "mortalityTable", function(object, YOB, ...) {
 setMethod("ageShift",
           "mortalityTable.ageShift",
           function(object, YOB, ...) {
-              shift = object@ageShifts[toString(YOB),];
-              if (is.na(shift)) {
-                  # The row names (YOB) are unfortunately strings, so we cannot easily query them.
-                  # TODO: Change the data.frame to use a real column for the YOB
-                  firstYOB = utils::head(rownames(object@ageShifts), n = 1);
-                  lastYOB = utils::tail(rownames(object@ageShifts), n = 1);
-                  if (YOB < as.integer(firstYOB)) {
-                      shift = object@ageShifts[firstYOB,];
-                  } else if (YOB > as.integer(lastYOB)) {
-                      shift = object@ageShifts[lastYOB,];
-                  }
+              shifts = ageShiftTable(object@ageShifts)
+              if (length(shifts$YOB) == 0) {
+                  return(0)
               }
-              shift
+              # Shift of the last given birth year up to YOB; birth years
+              # before the first given one use the first shift
+              shifts$shifts[pmax(findInterval(YOB, shifts$YOB), 1)]
           })
 

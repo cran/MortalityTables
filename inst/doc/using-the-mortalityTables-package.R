@@ -114,7 +114,8 @@ atPlus2.damp2 = mortalityTable.trendProjection(
     trend = rep(0.02, length(ages(mort.AT.census.2011.male))),
     trend2 = rep(0.01, length(ages(mort.AT.census.2011.male))),
     # damping function interpolates between the two trends: 
-    # until 2021 trend 1, from 2031 trend 2, linearly beteen
+    # until 2021 trend 1, from 2031 trend 2, linearly between (the yearly
+    # weights are cumulated from the base year 2011 and normalized)
     dampingFunction = function(year) { 
         if (year <= 2021) 1
         else if (year > 2031) 14.5/(year - 2011)
@@ -170,12 +171,60 @@ AVOe2005R.female.mod = setModification(AVOe2005R.female, modification = function
 AVOe2005R.female.mod@name = "Modified table (lower bound of 3%)"
 plot(AVOe2005R.female, AVOe2005R.female.mod, title = "Original and modified table")
 
+## ----jointLives.creation------------------------------------------------------
+mortalityTables.load("Germany_Census")
+
+table.JL <- mortalityTable.jointLives(
+  name  = "German table ADSt 24/26 on joint lives",
+  table = mort.DE.census.1924.26.male
+)
+
+## ----jointLives.usage---------------------------------------------------------
+  # Two-life joint-life state: both lives born in 1977 (same attained age)
+deathProbabilities(table.JL, YOB = 1977, ageDifferences = 0)
+
+  # Two-life joint-life state, second life 48 years younger (e.g. father and son).
+  # Before the son is born (father younger than 48), his death probability is 0,
+  # so the joint-life probability is the father's death probability.
+deathProbabilities(table.JL, YOB = c(1977, 2025))
+deathProbabilities(table.JL, YOB = 1977, ageDifferences = -48)
+
+  # Five-life joint-life state with varying age differences
+  # All following calls describe the same joint-life configuration
+deathProbabilities(table.JL, YOB = 1977, ageDifferences = c(1, 5, -5, 16))
+deathProbabilities(table.JL, YOB = 1977, agesJoint = c(35, 36, 40, 30, 51))
+deathProbabilities(table.JL, YOB = c(1977, 1976, 1972, 1982, 1961))
+
+  # Period death probabilities need only the age differences
+periodDeathProbabilities(table.JL, Period = 2020, ageDifferences = c(1, 5, -5, 16))
+
+## ----jointLives.check, include = FALSE----------------------------------------
+# The calls above that claim to describe the same joint-life state must agree
+stopifnot(
+  all.equal(deathProbabilities(table.JL, YOB = c(1977, 2025)),
+            deathProbabilities(table.JL, YOB = 1977, ageDifferences = -48)),
+  all.equal(deathProbabilities(table.JL, YOB = 1977, ageDifferences = c(1, 5, -5, 16)),
+            deathProbabilities(table.JL, YOB = 1977, agesJoint = c(35, 36, 40, 30, 51))),
+  all.equal(deathProbabilities(table.JL, YOB = 1977, ageDifferences = c(1, 5, -5, 16)),
+            deathProbabilities(table.JL, YOB = c(1977, 1976, 1972, 1982, 1961))),
+  all.equal(deathProbabilities(table.JL, YOB = 1977, agesJoint = c(35, 36, 40, 30, 51)),
+            deathProbabilities(table.JL, YOB = 1977, agesJoint = c(15, 16, 20, 10, 31))),
+  # for a period table, cohort and period probabilities agree without a birth year
+  all.equal(deathProbabilities(table.JL, agesJoint = c(65, 62)),
+            periodDeathProbabilities(table.JL, Period = 2020, ageDifferences = -3))
+)
+
+## ----jointLives.noYOB---------------------------------------------------------
+  # The census table is a period table, so no birth year is needed
+deathProbabilities(table.JL, agesJoint = c(65, 62), ages = 60:70)
+periodDeathProbabilities(table.JL, Period = 2020, ageDifferences = -3, ages = 60:70)
+
 ## ----AustrianPopulation.RawData-----------------------------------------------
 library(tidyverse)
 data("PopulationData.AT2017", package = "MortalityTables")
 PopulationData.AT2017.raw = PopulationData.AT2017 %>%
   select(age, exposure.total, deaths.total) %>%
-  mutate(qraw = deaths.total / (exposure.total + deaths.total/2))
+  mutate(qraw = pmin(deaths.total / (exposure.total + deaths.total/2), 1))
 
 ## ----AustrianPopulationTableRaw-----------------------------------------------
 PopulationTable.AT2017 = mortalityTable.period(
@@ -259,7 +308,7 @@ PopulationTable.AT2017.trend = PopulationTable.AT2017.ex %>%
   mT.setDimInfo(type = "smoothed, extrapolated, trend")
 
 PopulationTable.AT2017.trend.ex = PopulationTable.AT2017.trend %>%
-  mT.extrapolateTrendExp(95) %>%
+  mT.extrapolateTrendExp(age = 94) %>%
   mT.setDimInfo(type = "smoothed, extrapolated, trend extrapolated")
 
 plotMortalityTrend(PopulationTable.AT2017.trend, PopulationTable.AT2017.trend.ex,
@@ -285,7 +334,7 @@ PopulationTable.AT2017.Cohort.FINAL = PopulationTable.AT2017.trend.ex %>%
 
 ## ----AustrianPopulationTableScaled--------------------------------------------
 TableForProduct = PopulationTable.AT2017.Cohort.FINAL %>%
-  mT.scaleProbs(factor = 1.25, name.postfix = "10% security added")
+  mT.scaleProbs(factor = 1.25, name.postfix = "25% security added")
 
 plotMortalityTables(TableForProduct, PopulationTable.AT2017.Cohort.FINAL, 
                     title = "Adding a security loading of 25%", Period = 2017, legend.position = "bottom")

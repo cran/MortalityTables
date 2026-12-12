@@ -331,7 +331,7 @@ plot(mort.AT.census.2011.male, atPlus2, atPlus2.damp, YOB = 2011, legend.positio
 
 The other approach is to assume that instead of the initial trend, after some 
 time a second trend (slot trend2) takes over. In this case, the `dampingFunction`
-slot is again a one-argument function that now gives the weight of the first trend, while `1-dampingFunction(year)` will give the weight of the second trend. As the weights 
+slot is again a one-argument function that now gives the weight of the first trend (slot `trend`), while `1-dampingFunction(year)` will give the weight of the second trend (slot `trend2`). As in the one-trend case, the value 1 means the full first trend. As the weights 
 will be applied for the whole period from the base- to the observation year, the weights
 need to be cumulated and normalized. 
 
@@ -347,7 +347,8 @@ atPlus2.damp2 = mortalityTable.trendProjection(
     trend = rep(0.02, length(ages(mort.AT.census.2011.male))),
     trend2 = rep(0.01, length(ages(mort.AT.census.2011.male))),
     # damping function interpolates between the two trends: 
-    # until 2021 trend 1, from 2031 trend 2, linearly beteen
+    # until 2021 trend 1, from 2031 trend 2, linearly between (the yearly
+    # weights are cumulated from the base year 2011 and normalized)
     dampingFunction = function(year) { 
         if (year <= 2021) 1
         else if (year > 2031) 14.5/(year - 2011)
@@ -449,6 +450,12 @@ AVOe2005R.female.sec@name = "Table with 10% loading"
 plot(AVOe2005R.female, AVOe2005R.female.sec, title = "Original and modified table")
 ```
 
+A loading (or a modification, or a trend projected backwards) can push a death
+probability above 1, e.g. at the final age with $q_\omega = 1$. The functions
+`deathProbabilities()` and `periodDeathProbabilities()` cap their results to the
+valid range of the table, which is $[0, 1]$ for death probabilities (see
+`valueRange()`), so the loaded table still has $q_\omega = 1$.
+
 ## Adding a modification to the raw probabilities
 
 Some uses require post-processing of the death probabilities, like adding a lower
@@ -462,6 +469,164 @@ AVOe2005R.female.mod = setModification(AVOe2005R.female, modification = function
 AVOe2005R.female.mod@name = "Modified table (lower bound of 3%)"
 plot(AVOe2005R.female, AVOe2005R.female.mod, title = "Original and modified table")
 ```
+
+## Life tables for multiple lives (joint-life states)
+
+While many life insurance contracts are written on the life (or death) of a single
+insured life, a substantial class of products is defined on the lives of **two or
+more lives**. In such contracts, the insured state is commonly a **joint-life
+(first-death) status**. The contract is considered to be *in force* as long as all
+insured lives are alive, and the death benefit becomes payable upon the **first
+death** within the collective.
+
+Under the standard actuarial assumption of **stochastic independence** of the
+individual lifetimes, the one-year survival probability of the joint-life status is
+given by the product of the individual one-year survival probabilities:
+
+\[
+{}_{1}p_{x_1, x_2, \ldots} = \prod_i {}_{1}p_{x_i},
+\qquad
+{}_{1}q_{x_1, x_2, \ldots} = 1 - {}_{1}p_{x_1, x_2, \ldots}.
+\]
+
+The individual lives may be governed by identical mortality laws (for example, when
+a unisex population table is applied to all lives), or each life may be described by
+its own mortality table, such as gender-specific or region-specific tables within a
+larger population.
+
+Other multi-life states—such as **last-survivor**, **last-death**, **\(n\)-th death**
+states, or benefits contingent on multiple deaths within the same year—are more
+complex to model, though not conceptually infeasible. In the present package, the
+focus is restricted to the **first-death joint-life state**, which is the most
+prevalent structure in European life insurance practice.
+
+In actuarial applications, joint-life states are handled using a range of methods,
+from exact probability calculations based on combinations of individual life tables
+to approximate approaches using averaged ages or pre-generated mixed tables. The
+latter are typically implemented as **period life tables** for the joint-life state
+and therefore do not require special multi-life handling.
+
+To support exact joint-life calculations, the **MortalityTables** package provides
+the `mortalityTable.jointLives` class. This class represents a joint-life state by
+combining one or more underlying mortality tables. Each life may be assigned its own
+mortality table, or a single table may be applied uniformly to all lives. In
+addition, information on **years of birth**, **attained ages**, or **age
+differences** between the lives must be supplied.
+
+A joint-life object is created by passing the underlying mortality table(s) to the
+`mortalityTable.jointLives` constructor. The `table` argument may either be a single
+mortality table—applied to all lives—or a vector of tables specifying the mortality
+law for each individual life.
+
+```{r jointLives.creation}
+mortalityTables.load("Germany_Census")
+
+table.JL <- mortalityTable.jointLives(
+  name  = "German table ADSt 24/26 on joint lives",
+  table = mort.DE.census.1924.26.male
+)
+```
+
+The resulting `mortalityTable.jointLives` object specifies **only the mortality laws**
+used for the joint-life state. It does not fix the number of lives in the state, nor
+does it define their attained ages or years of birth. These quantities are supplied
+dynamically when calling `deathProbabilities()` or
+`periodDeathProbabilities()`, using one or more of the arguments `YOB`,
+`ageDifferences`, `agesJoint`, and `ages`.
+
+Age differences are always measured relative to the first life, and a positive
+difference means that the other life is **older**: a life with age difference 5 is
+born five years before the first life.
+
+```{r jointLives.usage}
+  # Two-life joint-life state: both lives born in 1977 (same attained age)
+deathProbabilities(table.JL, YOB = 1977, ageDifferences = 0)
+
+  # Two-life joint-life state, second life 48 years younger (e.g. father and son).
+  # Before the son is born (father younger than 48), his death probability is 0,
+  # so the joint-life probability is the father's death probability.
+deathProbabilities(table.JL, YOB = c(1977, 2025))
+deathProbabilities(table.JL, YOB = 1977, ageDifferences = -48)
+
+  # Five-life joint-life state with varying age differences
+  # All following calls describe the same joint-life configuration
+deathProbabilities(table.JL, YOB = 1977, ageDifferences = c(1, 5, -5, 16))
+deathProbabilities(table.JL, YOB = 1977, agesJoint = c(35, 36, 40, 30, 51))
+deathProbabilities(table.JL, YOB = c(1977, 1976, 1972, 1982, 1961))
+
+  # Period death probabilities need only the age differences
+periodDeathProbabilities(table.JL, Period = 2020, ageDifferences = c(1, 5, -5, 16))
+```
+
+```{r jointLives.check, include = FALSE}
+# The calls above that claim to describe the same joint-life state must agree
+stopifnot(
+  all.equal(deathProbabilities(table.JL, YOB = c(1977, 2025)),
+            deathProbabilities(table.JL, YOB = 1977, ageDifferences = -48)),
+  all.equal(deathProbabilities(table.JL, YOB = 1977, ageDifferences = c(1, 5, -5, 16)),
+            deathProbabilities(table.JL, YOB = 1977, agesJoint = c(35, 36, 40, 30, 51))),
+  all.equal(deathProbabilities(table.JL, YOB = 1977, ageDifferences = c(1, 5, -5, 16)),
+            deathProbabilities(table.JL, YOB = c(1977, 1976, 1972, 1982, 1961))),
+  all.equal(deathProbabilities(table.JL, YOB = 1977, agesJoint = c(35, 36, 40, 30, 51)),
+            deathProbabilities(table.JL, YOB = 1977, agesJoint = c(15, 16, 20, 10, 31))),
+  # for a period table, cohort and period probabilities agree without a birth year
+  all.equal(deathProbabilities(table.JL, agesJoint = c(65, 62)),
+            periodDeathProbabilities(table.JL, Period = 2020, ageDifferences = -3))
+)
+```
+
+When both `YOB` and `agesJoint` are provided, the **absolute level** of the ages in
+`agesJoint` is irrelevant; only the **relative age differences** between the lives
+enter the calculation. For example, the specifications `agesJoint = c(35, 36, 40, 30, 51)` 
+and `agesJoint = c(15, 16, 20, 10, 31)` describe identical joint-life states and 
+therefore yield identical results.
+
+The ages and years of birth of the joint lives may be supplied through different
+arguments, which are evaluated in the following order:
+
+  * `YOB`: vector of birth years for all joint lives
+  * `ageDifferences`: age differences of the other lives relative to the first life
+  * `agesJoint`: attained ages of all lives (only their differences are used)
+  * none of these: a single life
+
+A scalar `YOB` is the birth year of the first life. It is only needed for tables
+whose death probabilities depend on the birth year, such as tables with a trend;
+like for all other tables, it defaults to 1975. For period tables (and for
+`periodDeathProbabilities()`), the age differences alone are sufficient. The
+`ages` argument selects the ages of the first life in the result.
+
+```{r jointLives.noYOB}
+  # The census table is a period table, so no birth year is needed
+deathProbabilities(table.JL, agesJoint = c(65, 62), ages = 60:70)
+periodDeathProbabilities(table.JL, Period = 2020, ageDifferences = -3, ages = 60:70)
+```
+
+
+**Remark.**  
+Concrete ages are specified exclusively at the time of calling  
+`deathProbabilities()` or `periodDeathProbabilities()`. Consequently, a mortality
+table object by itself cannot determine a unique or intrinsic maximum age.  
+In the case of joint-life models, the effective maximum age depends on the maximum
+attainable ages of *all* individual lives, adjusted by their respective age
+differences. These adjustments are only available at evaluation time.
+
+As a consequence, informational functions that operate solely on the mortality
+table object—such as `getOmega()` or `ages()`—return values that refer **only to the
+first (reference) life table**. They do not incorporate the influence of additional
+lives or any age shifts that are supplied dynamically when
+`deathProbabilities()` is invoked.
+
+**Example.**  
+Consider a joint-life table constructed from two individual life tables with a
+maximum age of 120 years each. If `deathProbabilities()` is called with an age
+difference of +5 years for the second life, then the effective joint-life maximum
+age is reduced to 115 years for that life. This reduction cannot be inferred from
+the mortality table object itself and is therefore not reflected in the output of
+functions such as `getOmega()`, which continue to report the maximum age of the
+first life table (120 years).
+
+
+
 
 # Creating mortality tables from data and modifying them using various helper functions
 
@@ -478,12 +643,17 @@ which are already provided as total exposure and total deaths). The raw mortalit
 can then be calculated as 
 \equation{\hat{q}_x = \frac{d_x}{E_x+\frac{d_x}{2}}}
 
+This estimate exceeds 1 if there are more than twice as many deaths as exposure,
+which can happen at the highest ages with very small exposures (here at age 110:
+one death with an exposure of 0.17). As death probabilities must lie in $[0, 1]$,
+the raw estimate is capped at 1:
+
 ```{r AustrianPopulation.RawData}
 library(tidyverse)
 data("PopulationData.AT2017", package = "MortalityTables")
 PopulationData.AT2017.raw = PopulationData.AT2017 %>%
   select(age, exposure.total, deaths.total) %>%
-  mutate(qraw = deaths.total / (exposure.total + deaths.total/2))
+  mutate(qraw = pmin(deaths.total / (exposure.total + deaths.total/2), 1))
 ```
 
 We now have all data needed to put it into a `MortalityTable` object (some fields 
@@ -643,7 +813,7 @@ PopulationTable.AT2017.trend = PopulationTable.AT2017.ex %>%
   mT.setDimInfo(type = "smoothed, extrapolated, trend")
 
 PopulationTable.AT2017.trend.ex = PopulationTable.AT2017.trend %>%
-  mT.extrapolateTrendExp(95) %>%
+  mT.extrapolateTrendExp(age = 94) %>%
   mT.setDimInfo(type = "smoothed, extrapolated, trend extrapolated")
 
 plotMortalityTrend(PopulationTable.AT2017.trend, PopulationTable.AT2017.trend.ex,
@@ -694,7 +864,7 @@ This can be done with the function `mT.scaleProbs()`:
 
 ```{r AustrianPopulationTableScaled}
 TableForProduct = PopulationTable.AT2017.Cohort.FINAL %>%
-  mT.scaleProbs(factor = 1.25, name.postfix = "10% security added")
+  mT.scaleProbs(factor = 1.25, name.postfix = "25% security added")
 
 plotMortalityTables(TableForProduct, PopulationTable.AT2017.Cohort.FINAL, 
                     title = "Adding a security loading of 25%", Period = 2017, legend.position = "bottom")
@@ -703,14 +873,14 @@ plotMortalityTables(TableForProduct, PopulationTable.AT2017.Cohort.FINAL,
 
 # Pension Tables
 Pension tables generalize mortality tables in that the state space is increased 
-from two states (alive / dead) to four states (active / invalidity or realy 
+from two states (alive / dead) to four states (active / invalidity or early 
 retirement / old age retirement / dead). As a consequence, there is no longer 
 just one transition probability, but multiple.
 
 Possible states are:
 
-* active: healty, no pension, typically paying some kind of premium
-* incapacity: disablity pension (in most cases permanent), not working, early pension
+* active: healthy, no pension, typically paying some kind of premium
+* incapacity: disability pension (in most cases permanent), not working, early pension
 * retirement: old age pension, usually starting with a fixed age
 * dead
     * Widow/widower pension (if a widow exists at the time of death)
@@ -720,26 +890,28 @@ transition probabilities for the corresponding state transitions (by a
 `mortalityTable`-derived object):
 
 * `qx`
-  : death probability of actives (active -> dead)}
+  : death probability of actives (active -> dead)
 * `ix`
-  : invalidity probability (active -> incapacity)}
+  : invalidity probability (active -> incapacity)
 * `qix`
-  : death probability of invalid (invalid -> dead)}
+  : death probability of invalid (invalid -> dead)
 * `rx`
-  : reactivation probability (incapacity -> active)}
+  : reactivation probability (incapacity -> active)
 
 * `apx`
-  : retirement probability (active -> retirement), typically 1 for a fixed age}
+  : retirement probability (active -> retirement), typically 1 for a fixed age
 * `qpx`
-  : death probability of retired (retired -> dead)}
+  : death probability of retired (retired -> dead)
 * `hx`
-  : probability of a widow at moment of death (dead -> widow), y(x) age differene}
-* `qxw`
-  : death probability of widows/widowers}
+  : probability of a widow at moment of death (dead -> widow), y(x) age difference
+* `qwy`
+  : death probability of widows/widowers
 * `yx`
-  : age difference of widow(er) at moment of death}
+  : age (or age difference, depending on the table) of the widow(er) at the moment
+    of death. As these values are not probabilities, the table is a
+    `mortalityTable.ageValues` object, whose values are not restricted to $[0, 1]$.
 * `qgx`
-  : death probability of total group (irrespective of state)}
+  : death probability of total group (irrespective of state)
 
 All functions that handle `mortalityTable` object can be used with these slots.
 

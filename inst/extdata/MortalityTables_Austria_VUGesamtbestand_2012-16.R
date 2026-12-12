@@ -1,6 +1,17 @@
 #' @import MortalityTables
 NULL
 
+# This dataset needs some optional packages. If one of them is not installed,
+# stop with a clear message, so that mortalityTables.load() skips the dataset
+# with a warning (and still loads all other datasets).
+local({
+    neededPackages = c("tidyverse", "reshape2")
+    missingPackages = neededPackages[!vapply(neededPackages, requireNamespace, logical(1), quietly = TRUE)]
+    if (length(missingPackages) > 0) {
+        stop("This dataset needs the package(s) ", paste(missingPackages, collapse = ", "),
+             ", which are not installed.", call. = FALSE)
+    }
+})
 stopifnot(require(methods), require(utils), require(MortalityTables), require(tidyverse), require(reshape2))
 
 ############################################################################### #
@@ -125,7 +136,8 @@ VUBestandstafel.qx.load = function() {
             data = list(
                 raw = data$raw,
                 dim = list(
-                    sex = s,
+                    # Sex code of the other tables ("w"); the array keeps "f"
+                    sex = unname(c(m = "m", f = "w", u = "u")[s]),
                     year = "2014",
                     data = "smooth",
                     tarif = "(all)",
